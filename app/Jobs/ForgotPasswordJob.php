@@ -12,18 +12,14 @@ class ForgotPasswordJob implements ShouldQueue
     use Queueable;
     public $code;
     public $email;
-    /**
-     * Create a new job instance.
-     */
+   
     public function __construct($code, $email)
     {
         $this->code = $code;
         $this->email = $email;
     }
 
-    /**
-     * Execute the job.
-     */
+    
     public function handle(): void
     {
         $data = [

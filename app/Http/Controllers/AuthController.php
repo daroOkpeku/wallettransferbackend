@@ -7,9 +7,9 @@ use App\Http\Requests\ForgotRequest;
 use App\Http\Requests\Loginrequuest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Requests\ResetPasswordRequest;
+use App\Jobs\GeneralEventTrackerJob;
 use Illuminate\Http\Request;
 use App\Models\Verification;
-use App\Models\Wallet;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Laravel\Passport\Token;
@@ -18,35 +18,7 @@ class AuthController extends Controller
 {
 
 
-    public function generateRandomCode()
-    {
-        $letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-        $maxAttempts = 10;
-        $attempt = 0;
 
-        do {
-            // Generate 3 random letters
-            $randomLetters = $letters[random_int(0, 25)] .
-                $letters[random_int(0, 25)] .
-                $letters[random_int(0, 25)];
-
-            // Generate 3 random digits
-            $randomDigits = random_int(100, 999);
-
-            // Combine them into a 6-character string
-            $joined_value = $randomLetters . $randomDigits;
-
-            // Check if the code already exists in the database
-            $exists = Wallet::where('account_number', $joined_value)->exists();
-            $attempt++;
-        } while ($exists && $attempt < $maxAttempts);
-
-        if ($attempt >= $maxAttempts) {
-            throw new \Exception("Unable to generate a unique code after $maxAttempts attempts.");
-        }
-
-        return $joined_value;
-    }
 
     public $authinterface;
     public function __construct(AuthRepositoryInterface $authinterface)
@@ -95,22 +67,22 @@ class AuthController extends Controller
             $user = User::find($verification->user_id);
             if ($user) {
                 $user->update(['is_verified' => true]);
-
-                Wallet::create([
-                    'account_number' => $this->generateRandomCode(),
-                    'current_amount' => 0.0,
-                    'user_id' => $user->id
-                ]);
             }
         }
+        GeneralEventTrackerJob::dispatchSync(
+            null,
+            "User email verifield for " . $user->id,
+            "user_management",
+            $user->id,
+        );
         DB::commit();
-        return response()->json(['word' => 'Your email has been verified successfully.'], 200);
+        return  apiResponse(200, 'Your email has been verified successfully', null);
     }
 
 
     public function fetchuserdata()
     {
-        return response()->json(['data' => auth()->user()], 200);
+        return apiResponse(200, 'User data fetched successfully', auth()->user());
     }
 
 
@@ -119,10 +91,14 @@ class AuthController extends Controller
         $user = $request->user();
 
         $user->tokens()->update(['revoked' => true]);
+        GeneralEventTrackerJob::dispatchSync(
+            auth()->user()->roles()->first()?->id,
+            "User logout for " . $user->id,
+            "user_management",
+            $user->id,
+        );
 
-        return response()->json([
-            'word' => 'Logged out'
-        ], 200);
+        return apiResponse(200, 'Logged out', null);
     }
 
     public function reset_password(ResetPasswordRequest $request)

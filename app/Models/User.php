@@ -7,11 +7,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Passport\HasApiTokens;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Spatie\Permission\Traits\HasRoles;
+use Spatie\Permission\Models\Role;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasApiTokens, Notifiable;
+    use HasApiTokens, Notifiable, SoftDeletes, HasRoles;
 
     /**
      * The attributes that are mass assignable.
@@ -24,6 +27,7 @@ class User extends Authenticatable
         'is_verified',
         'email',
         'password',
+        'department_id',
     ];
 
     /**
@@ -50,8 +54,10 @@ class User extends Authenticatable
     }
 
 
-    public function wallet_me()
+
+
+    public function department()
     {
-        return $this->hasOne(Wallet::class, 'user_id', 'id');
+        return $this->belongsTo(Department::class);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Repository;
 
 use App\Http\Repository\Contracts\ProfileRepositoryInterface;
+use App\Jobs\GeneralEventTrackerJob;
 use App\Models\User;
 
 class ProfileRepository implements ProfileRepositoryInterface
@@ -16,8 +17,14 @@ class ProfileRepository implements ProfileRepositoryInterface
                 'firstname' => $validated['firstname'] ? $validated['firstname'] : $user->firstname,
                 'lastname' => $validated['lastname'] ? $validated['lastname'] : $user->lastname,
             ]);
+            GeneralEventTrackerJob::dispatchAfterResponse(
+                $user->role->id,
+                "User Edit Profile",
+                "user_management",
+                $user->id,
+            );
 
-            return response()->json(['word' => 'you have edited your account'], 200);
+            return  apiResponse(200, 'you have edited your account', []);
         }
     }
 }

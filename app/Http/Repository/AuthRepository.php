@@ -5,6 +5,7 @@ namespace App\Http\Repository;
 use App\Events\SendMessageEvent;
 use App\Http\Repository\Contracts\AuthRepositoryInterface;
 use App\Jobs\ForgotPasswordJob;
+use App\Jobs\GeneralEventTrackerJob;
 use App\Jobs\RegisterJob;
 use App\Mail\SendRegisteremail;
 use App\Models\ForgotPassword;
@@ -44,8 +45,15 @@ class AuthRepository implements AuthRepositoryInterface
 
 
         RegisterJob::dispatch($user->firstname, $user->lastname, $user->email,  $verification->code);
+        GeneralEventTrackerJob::dispatchSync(
+            null,
+            "User Registration",
+            "user_management",
+            $user->id,
+        );
         DB::commit();
-        return response()->json(['word' => 'your created suuccessfully'], 200);
+
+        return apiResponse(200, 'your created suuccessfully', []);
     }
 
 
@@ -54,11 +62,11 @@ class AuthRepository implements AuthRepositoryInterface
         $emailcheck = User::where('email', $validated['email'])->first();
 
         if (!$emailcheck->is_verified) {
-            return response()->json(['error' => "Your email is not confirmed."], 403);
+            return apiResponseError(403, 'Your email is not confirmed');
         }
 
         if (!Hash::check($validated['password'], $emailcheck->password)) {
-            return response()->json(['error' => 'Invalid credentials.'], 401);
+            return apiResponseError(401, 'Invalid credentials');
         }
         $token = $emailcheck->createToken('auth-token')->accessToken;
 
@@ -69,10 +77,13 @@ class AuthRepository implements AuthRepositoryInterface
             'id' => $emailcheck->id,
             'token' => $token
         ];
-        return response()->json([
-            'data' => $data,
-            'word' => 'Your have logged in successfully'
-        ], 200);
+        GeneralEventTrackerJob::dispatchSync(
+            null,
+            "User Login",
+            "user_management",
+            $emailcheck->id,
+        );
+        return apiResponse(200, 'Your have logged in successfully', $data);
     }
 
     public function forget_password($validated)
@@ -87,9 +98,15 @@ class AuthRepository implements AuthRepositoryInterface
             'is_used' => false
         ]);
 
+        GeneralEventTrackerJob::dispatchSync(
+            null,
+            "User Forgot Password",
+            "user_management",
+            $user->id,
+        );
 
         ForgotPasswordJob::dispatch($forget->code, $user->email);
-        return response()->json(['word' => 'please check your email to reset your password'], 200);
+        return apiResponse(200, 'please check your email to reset your password', []);
     }
 
 
@@ -105,6 +122,12 @@ class AuthRepository implements AuthRepositoryInterface
         $user->update([
             'password' => Hash::make($validated['password']),
         ]);
-        return response()->json(["word" => "you password has been changed"], 200);
+        GeneralEventTrackerJob::dispatchSync(
+            null,
+            "User Reset Password",
+            "user_management",
+            $user->id,
+        );
+        return apiResponse(200, 'you password has been changed', []);
     }
 }

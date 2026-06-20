@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Repository\Contracts\ProfileRepositoryInterface;
 use App\Http\Requests\EditProfileRequest;
+use App\Http\Resources\UserResource;
+use App\Jobs\GeneralEventTrackerJob;
 use App\Models\ProfileImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use App\Models\User;
 
 class ProfileController extends Controller
 {
@@ -30,10 +33,7 @@ class ProfileController extends Controller
         $profileImage = ProfileImage::where('user_id', $user->id)->first();
         if ($profileImage) {
             $url = asset('storage/' . $profileImage->image_path);
-            return response()->json([
-                'word' => 'Image uploaded successfully',
-                'url' => $url,
-            ]);
+            return  apiResponse(200, 'Image uploaded successfully', $url);
         }
     }
 
@@ -50,16 +50,33 @@ class ProfileController extends Controller
         $path = $request->file('image')->store('images', 'public');
         if ($profileImage) {
             $profileImage->update(['image_path' => $path]);
+            GeneralEventTrackerJob::dispatchSync(
+                $user->roles()->first()?->id,
+                "User Edit Image",
+                "user_management",
+                $user->id,
+            );
         } else {
             ProfileImage::create([
                 'user_id' => $user->id,
                 'image_path' => $path,
             ]);
+            GeneralEventTrackerJob::dispatchSync(
+                $user->roles()->first()?->id,
+                "User Upload Image ",
+                "user_management",
+                $user->id,
+            );
         }
         $url = asset('storage/' . $path);
-        return response()->json([
-            'word' => 'Image uploaded successfully',
-            'url' => $url,
-        ]);
+        return  apiResponse(200, 'Image uploaded successfully', $url);
+    }
+
+
+    public function fectchuserslist(Request $request)
+    {
+        $users = User::where('id', '!=', auth()->id())->get();
+        $data = UserResource::collection($users);
+        return  apiResponse(200, 'Users fetched successfully', $data);
     }
 }
